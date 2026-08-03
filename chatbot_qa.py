@@ -11,7 +11,7 @@ from typing import Dict, List
 
 #Enter one or more web url to be scrapped
 documents = [
-    "first web url to be scrapped", 
+    "https://en.wikipedia.org/wiki/Large_language_model", 
     "second web url to be scrapped", 
     "third web url to be scrapped",
     "fourth web url to be scrapped", 
