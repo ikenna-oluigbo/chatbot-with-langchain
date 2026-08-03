@@ -1,30 +1,35 @@
-from ap_keys import my_api_key 
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_classic.vectorstores import Chroma
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import RunnablePassthrough
-from langchain_community.document_loaders import PyPDFLoader, SeleniumURLLoader   #WebBaseLoader is faster than SeleniumURLLoader but SeleniumURLLoader is better formatted
+from langchain_community.document_loaders import PyPDFLoader, SeleniumURLLoader   
 from langchain_classic.text_splitter import RecursiveCharacterTextSplitter
 from langchain_classic.prompts import PromptTemplate
 import pprint
 from typing import Dict, List
 
-OPENAI_API_KEY, _ = my_api_key()
 
+#Enter one or more web url to be scrapped
 documents = [
-    "https://beebom.com/what-is-nft-explained/", 
-    "https://beebom.com/how-delete-servers-discord/", 
-    "https://beebom.com/how-list-groups-linux/",
-    "https://beebom.com/how-open-port-linux/", 
-    "https://beebom.com/linux-vs-windows/",
+    "first web url to be scrapped", 
+    "second web url to be scrapped", 
+    "third web url to be scrapped",
+    "fourth web url to be scrapped", 
+    "...",
 ]
 
-pdf_documents = ["identity2vec.pdf",
-                "bijective.pdf",
+
+#Enter one or more pdf files to be loaded
+pdf_documents = ["identity2vec",
+                "second pdf file to be loaded",
+                "third pdf file to be loaded",
+                "fourth pdf file to be loaded",
+                "...",
 ]
+
 
 def scrape_docs_web(urls: List[str]) -> List[Dict]: 
-    #Scrape comtent of the URLS using SeleniumURLLoader 
+    #Scrape content of the URLS using SeleniumURLLoader 
     try:
         loaded_docs = SeleniumURLLoader(urls).load()
         print(f"\nSuccessfully loaded {len(loaded_docs)} documents")
@@ -37,12 +42,12 @@ def scrape_docs_web(urls: List[str]) -> List[Dict]:
         return loaded_docs
     
     except Exception as e:
-        print(f"Error during document loading: {str(e)}")
+        pprint.pprint(f"Error during document loading: {str(e)}")
         return []
     
 
 def scrape_docs_pdf(files: List[str]) -> List[Dict]: 
-    #Scrape comtent of the URLS using SeleniumURLLoader 
+    #Load PDF files using PyPDFLoader
     try:
         loaded_docs = []
         for file in files:
@@ -58,7 +63,7 @@ def scrape_docs_pdf(files: List[str]) -> List[Dict]:
         return loaded_docs
     
     except Exception as e:
-        print(f"Error during document loading: {str(e)}")
+        pprint.pprint(f"Error during document loading: {str(e)}")
         return []
 
 
@@ -69,8 +74,8 @@ def split_documents(pages_content: List[Dict]) -> tuple:
     all_texts, all_metadatas = [], []
     for document in pages_content:
         # Extract text from Document object
-        text = document.page_content  # Changed from document to document.page_content
-        source = document.metadata.get("source", "")  # Get source from metadata
+        text = document.page_content  
+        source = document.metadata.get("source", "")  
 
         chunks = text_splitter.split_text(text)
         for chunk in chunks:
@@ -83,7 +88,7 @@ def split_documents(pages_content: List[Dict]) -> tuple:
 
 def create_vectorstore(texts: List[str], metadatas: List[Dict]):
     """Create Vector Store Using Chroma"""
-    embedding_model = OpenAIEmbeddings(api_key=OPENAI_API_KEY, model="text-embedding-3-small")
+    embedding_model = OpenAIEmbeddings(api_key=<"ENTER YOUR OPENAI API KEY">, model="text-embedding-3-small")
     
     chroma_db = Chroma.from_texts(texts=texts, 
                                   embedding=embedding_model,
@@ -94,7 +99,7 @@ def create_vectorstore(texts: List[str], metadatas: List[Dict]):
 
 def setup_qa_chain(db):
     """Set up QA chain with polite response template"""
-    llm_model = ChatOpenAI(api_key=OPENAI_API_KEY, model="gpt-5.4", temperature=0.1)
+    llm_model = ChatOpenAI(api_key=<"ENTER YOUR OPENAI API KEY">, model="gpt-5.5", temperature=0.1)
     retriever = db.as_retriever(search_kwargs={"k":5}, search_type="similarity")
     
     # Create a custom prompt template
@@ -131,21 +136,20 @@ def setup_qa_chain(db):
     return chain, retriever
 
 
-def process_query(chain_and_retriever, query: str):
+def process_query(chain_and_retriever_function, query: str):
     """Process a query and return response"""
     try:
-        chain, retriever = chain_and_retriever  # Unpack the tuple
+        chain, retriever = chain_and_retriever_function  
 
-        # Get the response
         response = chain.invoke(query)
 
         # Get the sources using the retriever
         docs = retriever.invoke(query)
-        sources_str = ", ".join([doc.metadata.get("source", "") for doc in docs])
+        doc_sources = ", ".join([doc.metadata.get("source", "") for doc in docs])
 
-        return {"answer": response, "sources": sources_str}
+        return {"answer": response, "sources": doc_sources}
     except Exception as e:
-        print(f"Error processing query: {str(e)}")
+        pprint.pprint(f"Error processing query: {str(e)}")
         return {
             "answer": "I apologize, but I encountered an error while processing your question.",
             "sources": "",
@@ -178,18 +182,18 @@ def main():
     print("\nSplitting documents...")
     all_texts, all_metadatas = split_documents(pages_content)
 
-    # 3. Create vector store
+    # 3. Create the Chroma Vector store
     print("\nCreating vector store...")
-    db = create_vectorstore(all_texts, all_metadatas)
+    chroma_db = create_vectorstore(all_texts, all_metadatas)
 
-    # 4. Set up QA chain
+    # 4. Set up chain and retriever
     print("\nSetting up QA chain...")
-    qa_chain = setup_qa_chain(db)
+    qa_chain = setup_qa_chain(chroma_db)
 
-    # 5. Interactive query loop
-    print("\nReady for questions! (Type 'quit' to exit)")
+    # 5. Interact with LLM model
+    print("\nEnter your Query! Type 'quit' to exit program")
     while True:
-        query = input("\nEnter your question: ").strip()
+        query = input("\nEnter your Query: ").strip()
 
         if not query:
             continue
@@ -205,7 +209,7 @@ def main():
         if result["sources"]:
             print("\nSources:")
             for source in result["sources"].split(","):
-                print("- " + source.strip())
+                pprint.pprint("- " + source.strip())
 
 
 if __name__ == "__main__":
